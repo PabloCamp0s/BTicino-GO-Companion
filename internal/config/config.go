@@ -119,6 +119,22 @@ type System struct {
 	UpdateExposed bool               `yaml:"update_exposed"`
 	UpdateChannel string             `yaml:"update_channel"`
 	Services      map[string]Service `yaml:"services"`
+	WiFi          WiFi               `yaml:"wifi"`
+}
+
+// Wi-Fi power save choices. WiFiPowerSaveUnset leaves the driver's own
+// setting alone; the other two are kept applied by the companion.
+const (
+	WiFiPowerSaveUnset = ""
+	WiFiPowerSaveOn    = "on"
+	WiFiPowerSaveOff   = "off"
+)
+
+// WiFi holds the settings the companion keeps applied to the intercom's
+// Wi-Fi interface.
+type WiFi struct {
+	// PowerSave is WiFiPowerSaveUnset, WiFiPowerSaveOn or WiFiPowerSaveOff.
+	PowerSave string `yaml:"power_save,omitempty" json:"power_save"`
 }
 
 type persistedAuth struct {
@@ -132,6 +148,9 @@ type persistedSystem struct {
 	} `yaml:"reboot"`
 	Updates  persistedUpdates   `yaml:"updates"`
 	Services map[string]Service `yaml:"services"`
+	// WiFi is left out while it has its default values, so a config.yaml
+	// stays readable by builds older than it.
+	WiFi WiFi `yaml:"wifi,omitempty"`
 }
 
 // persistedUpdates omits a stable channel: the loader rejects unknown keys, so
@@ -307,7 +326,7 @@ func Load(path string) (Config, error) {
 		Auth:    persisted.Auth.HomeAssistant,
 		WebUI:   persisted.Auth.WebUI,
 		Logging: persisted.Logging,
-		System:  System{RebootEnabled: persisted.System.Reboot.Enabled, UpdateEnabled: persisted.System.Updates.Enabled, UpdateExposed: persisted.System.Updates.Exposed, UpdateChannel: persisted.System.Updates.Channel, Services: persisted.System.Services},
+		System:  System{RebootEnabled: persisted.System.Reboot.Enabled, UpdateEnabled: persisted.System.Updates.Enabled, UpdateExposed: persisted.System.Updates.Exposed, UpdateChannel: persisted.System.Updates.Channel, Services: persisted.System.Services, WiFi: persisted.System.WiFi},
 		HomeKit: persisted.HomeKit,
 	}
 
@@ -607,6 +626,10 @@ func Validate(cfg Config) error {
 		return fmt.Errorf("invalid update channel %q", channel)
 	}
 
+	if powerSave := cfg.System.WiFi.PowerSave; powerSave != WiFiPowerSaveUnset && powerSave != WiFiPowerSaveOn && powerSave != WiFiPowerSaveOff {
+		return fmt.Errorf("invalid wifi power save %q", powerSave)
+	}
+
 	return nil
 }
 
@@ -652,7 +675,7 @@ func encode(cfg Config) ([]byte, error) {
 		Auth:    persistedAuth{HomeAssistant: cfg.Auth, WebUI: cfg.WebUI},
 		System: persistedSystem{Reboot: struct {
 			Enabled bool `yaml:"enabled"`
-		}{Enabled: cfg.System.RebootEnabled}, Updates: persistedUpdates{Enabled: cfg.System.UpdateEnabled, Exposed: cfg.System.UpdateExposed, Channel: persistedChannel(cfg.System.UpdateChannel)}, Services: cfg.System.Services},
+		}{Enabled: cfg.System.RebootEnabled}, Updates: persistedUpdates{Enabled: cfg.System.UpdateEnabled, Exposed: cfg.System.UpdateExposed, Channel: persistedChannel(cfg.System.UpdateChannel)}, Services: cfg.System.Services, WiFi: cfg.System.WiFi},
 		HomeKit: cfg.HomeKit,
 	})
 	if err != nil {
